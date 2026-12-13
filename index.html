@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ProBacktest XAUUSD — MT5 One-Click & Layar Besar</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- TradingView Lightweight Charts v4.1.3 -->
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            tv: {
+              bg: '#131722',
+              panel: '#1e222d',
+              border: '#2a2e39',
+              hover: '#2b303e',
+              text: '#d1d4dc',
+              muted: '#787b86',
+              blue: '#2962ff',
+              green: '#089981',
+              red: '#f23645',
+            },
+            mt5: {
+              sell: '#d9383a',
+              sellHover: '#b8282a',
+              buy: '#1b6ce5',
+              buyHover: '#1456b8',
+              box: '#1c202a',
+              border: '#363c4e',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #131722;
+      color: #d1d4dc;
+      font-family: 'Inter', sans-serif;
+      overscroll-behavior: none;
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #131722; }
+    ::-webkit-scrollbar-thumb { background: #2a2e39; border-radius: 4px; }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.8);
+      cursor: pointer;
+    }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+
+    body.fullscreen-mode {
+      overflow: hidden;
+      height: 100dvh;
+    }
+    body.fullscreen-mode #bottom-journal-section {
+      display: none !important;
+    }
+    body.fullscreen-mode .hide-in-fullscreen {
+      display: none !important;
+    }
+    body.fullscreen-mode #chart-wrapper {
+      flex: 1 1 auto !important;
+      height: calc(100dvh - 52px) !important;
+      max-height: none !important;
+      min-height: 0 !important;
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-tv-bg text-tv-text">
+
+  <!-- Toast Notification -->
+  <div id="toast-box" class="fixed bottom-4 right-3 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Modal Google Sheets / URL CSV Loader -->
+  <div id="gsheet-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="w-full max-w-md bg-tv-panel border border-tv-border rounded-xl shadow-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between border-b border-tv-border pb-2">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sheet" class="w-4 h-4 text-emerald-400"></i>
+          <h2 class="text-sm font-bold text-white">Ambil Data CSV dari Cloud / GitHub / Sheet</h2>
+        </div>
+        <button id="btn-close-gsheet-modal" type="button" class="text-tv-muted hover:text-white p-1 rounded-lg">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-2 text-xs">
+        <div>
+          <label class="block text-[11px] text-tv-muted mb-1">URL CSV GitHub, Path File (misal: data/XAUUSD_H1.csv), atau Link Sheet</label>
+          <input id="gsheet-url-input" type="text" placeholder="data/XAUUSD_H1.csv atau https://..." class="w-full bg-tv-bg border border-tv-border rounded-lg px-2.5 py-2 text-white font-mono text-xs focus:outline-none focus:border-tv-blue">
+        </div>
+
+        <div>
+          <label class="block text-[11px] text-tv-muted mb-1">Nama Tab Sheet (khusus Google Sheet, opsional)</label>
+          <input id="gsheet-tab-input" type="text" placeholder="Contoh: XAUUSD" class="w-full bg-tv-bg border border-tv-border rounded-lg px-2.5 py-2 text-white font-mono text-xs focus:outline-none focus:border-tv-blue">
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="btn-cancel-gsheet" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-tv-bg hover:bg-tv-hover border border-tv-border text-tv-text transition">
+          Batal
+        </button>
+        <button id="btn-load-gsheet" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5">
+          <i data-lucide="cloud-download" class="w-3.5 h-3.5"></i>
+          <span>Muat Data</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. TOP CONTROL BAR -->
+  <header class="bg-tv-panel border-b border-tv-border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 sticky top-0 z-40">
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <div class="flex items-center gap-1">
+        <span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+        <select id="pair-select" class="bg-tv-bg border border-tv-border text-white font-bold text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-tv-blue cursor-pointer">
+          <option value="XAUUSD">XAUUSD</option>
+          <option value="EURUSD">EURUSD</option>
+          <option value="BTCUSD">BTCUSD</option>
+        </select>
+      </div>
+
+      <div id="tf-group" class="flex items-center bg-tv-bg border border-tv-border rounded-lg p-0.5 font-mono text-[11px] sm:text-xs">
+        <button data-tf="M1" class="tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition">M1</button>
+        <button data-tf="M5" class="tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition">M5</button>
+        <button data-tf="M15" class="tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition">M15</button>
+        <button data-tf="M30" class="tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition">M30</button>
+        <button data-tf="H1" class="tf-btn active px-1.5 sm:px-2 py-1 rounded-md bg-tv-blue text-white font-bold transition">H1</button>
+        <button data-tf="H4" class="tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition">H4</button>
+        <button data-tf="D1" class="tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition">D1</button>
+      </div>
+
+      <div class="hide-in-fullscreen flex items-center gap-1 bg-tv-bg border border-tv-border rounded-lg px-2 py-1" title="Pilih tanggal mulai backtesting">
+        <i data-lucide="calendar" class="w-3.5 h-3.5 text-tv-blue"></i>
+        <input type="date" id="start-date-input" class="bg-transparent text-white font-mono text-xs focus:outline-none cursor-pointer">
+      </div>
+
+      <label class="hide-in-fullscreen flex items-center gap-1 bg-tv-bg hover:bg-tv-hover border border-tv-border text-xs font-medium px-2.5 py-1.5 rounded-lg cursor-pointer transition" title="Upload CSV riil dari perangkat">
+        <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span>Upload CSV</span>
+        <input type="file" id="csv-input" accept=".csv,.txt" class="hidden" />
+      </label>
+
+      <button id="btn-open-gsheet" type="button" class="hide-in-fullscreen flex items-center gap-1 bg-tv-bg hover:bg-tv-hover border border-tv-border text-xs font-medium px-2.5 py-1.5 rounded-lg cursor-pointer transition" title="Ambil CSV dari GitHub / Cloud URL">
+        <i data-lucide="cloud-download" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span>Cloud CSV</span>
+      </button>
+
+      <div class="relative hide-in-fullscreen" id="ind-dropdown-wrapper">
+        <button id="btn-ind-menu" type="button" class="flex items-center gap-1 bg-tv-bg hover:bg-tv-hover border border-tv-border text-xs font-medium px-2.5 py-1.5 rounded-lg transition">
+          <i data-lucide="activity" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Indikator</span>
+          <i data-lucide="chevron-down" class="w-3 h-3 text-tv-muted"></i>
+        </button>
+
+        <div id="ind-dropdown-panel" class="hidden absolute left-0 mt-1.5 w-56 bg-tv-panel border border-tv-border rounded-xl shadow-2xl p-2.5 z-50 space-y-1.5 text-xs">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-tv-muted px-1">Indikator Teknikal</div>
+          <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-tv-bg cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> EMA 20</span>
+            <input type="checkbox" id="ind-ema20" checked class="accent-tv-blue w-3.5 h-3.5">
+          </label>
+          <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-tv-bg cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> EMA 50</span>
+            <input type="checkbox" id="ind-ema50" class="accent-tv-blue w-3.5 h-3.5">
+          </label>
+          <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-tv-bg cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span> EMA 200</span>
+            <input type="checkbox" id="ind-ema200" class="accent-tv-blue w-3.5 h-3.5">
+          </label>
+          <label class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-tv-bg cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-blue-400"></span> Bollinger Bands (20,2)</span>
+            <input type="checkbox" id="ind-bb" class="accent-tv-blue w-3.5 h-3.5">
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 flex-wrap ml-auto">
+      <div class="flex items-center gap-1 bg-tv-bg border border-tv-border rounded-lg p-0.5">
+        <button id="btn-next-candle" class="bg-tv-blue hover:bg-blue-600 active:scale-[0.98] text-white font-bold text-[11px] sm:text-xs py-1 px-2.5 rounded-md transition flex items-center gap-1" title="Maju 1 Candle (Panah Kanan)">
+          <i data-lucide="step-forward" class="w-3.5 h-3.5"></i>
+          <span>+1</span>
+        </button>
+
+        <button id="btn-play" class="bg-tv-panel hover:bg-tv-hover text-white font-semibold text-[11px] sm:text-xs py-1 px-2.5 rounded-md transition flex items-center gap-1" title="Jalankan / Jeda Otomatis (Spasi)">
+          <i data-lucide="play" id="play-icon" class="w-3.5 h-3.5 text-tv-green"></i>
+          <span id="play-label">Jalankan</span>
+        </button>
+
+        <select id="speed-select" class="bg-transparent text-[11px] font-mono py-1 px-1.5 text-white focus:outline-none cursor-pointer" title="Kecepatan Auto-Play">
+          <option value="2500" class="bg-tv-panel">0.2x</option>
+          <option value="1500" class="bg-tv-panel">0.5x</option>
+          <option value="800" selected class="bg-tv-panel">1x</option>
+          <option value="400" class="bg-tv-panel">2x</option>
+          <option value="150" class="bg-tv-panel">5x</option>
+        </select>
+      </div>
+
+      <button id="btn-toggle-trade-hud" type="button" class="flex items-center gap-1 bg-tv-bg hover:bg-tv-hover border border-tv-border text-tv-text font-semibold text-[11px] sm:text-xs px-2 py-1.5 rounded-lg transition" title="Sembunyikan / Tampilkan Tombol Buy/Sell & PnL">
+        <i data-lucide="eye-off" id="top-hud-eye-icon" class="w-3.5 h-3.5 text-tv-blue"></i>
+        <span id="top-hud-eye-label" class="hidden sm:inline">Hide Panel</span>
+      </button>
+
+      <button id="btn-fullscreen" type="button" class="flex items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/60 text-amber-300 font-bold text-[11px] sm:text-xs px-2.5 py-1.5 rounded-lg transition shadow" title="Perbesar Chart">
+        <i data-lucide="maximize-2" id="fullscreen-icon" class="w-3.5 h-3.5"></i>
+        <span id="fullscreen-label">Layar Besar</span>
+      </button>
+
+      <button id="btn-reset-all" class="hide-in-fullscreen p-1.5 bg-tv-bg hover:bg-tv-hover border border-tv-border rounded-lg text-tv-muted hover:text-white transition" title="Reset Simulasi">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- 2. AREA CHART UTAMA + OVERLAY MT5 ONE-CLICK & LIVE FLOATING PNL -->
+  <section id="chart-wrapper" class="relative w-full h-[62vh] min-h-[390px] max-h-[680px] bg-tv-bg border-b border-tv-border select-none">
+
+    <button id="btn-show-hud-pill" type="button" class="hidden absolute top-2 left-2 z-30 flex items-center gap-2 bg-mt5-box/95 hover:bg-[#252a37] border border-tv-blue/70 text-white px-3 py-1.5 rounded-full shadow-2xl backdrop-blur-md transition active:scale-95">
+      <i data-lucide="eye" class="w-3.5 h-3.5 text-tv-blue"></i>
+      <span class="text-[11px] font-bold">Trade & PnL</span>
+      <span id="pill-floating-pnl" class="font-mono text-[11px] font-extrabold text-tv-muted border-l border-mt5-border pl-2">$0.00</span>
+    </button>
+
+    <div id="mt5-overlay-wrapper" class="absolute top-2 left-2 right-2 sm:right-auto z-30 flex flex-col gap-1.5 pointer-events-none max-w-full">
+
+      <div class="flex items-stretch gap-1.5 w-full sm:w-auto pointer-events-auto">
+
+        <div class="flex-1 min-w-0 shadow-2xl rounded-md overflow-hidden border border-mt5-border bg-mt5-box/95 backdrop-blur-md">
+          <div class="flex items-center justify-between px-2 py-0.5 bg-[#252a37] border-b border-mt5-border text-[10px] font-mono">
+            <div class="flex items-center gap-1 truncate">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+              <span id="mt5-symbol-title" class="font-bold text-white truncate">XAUUSD (H1)</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="btn-mt5-sltp-drawer" type="button" class="px-1.5 py-0.2 rounded bg-tv-bg border border-tv-border text-[9px] text-amber-300 hover:text-white transition" title="Tampilkan/Sembunyikan Baris SL & TP">
+                SL/TP
+              </button>
+              <button id="btn-hide-hud-inline" type="button" class="px-1.5 py-0.2 rounded bg-tv-bg hover:bg-rose-950/80 border border-tv-border text-[9px] text-tv-muted hover:text-rose-200 transition flex items-center gap-0.5" title="Sembunyikan Panel Trade & PnL">
+                <i data-lucide="eye-off" class="w-2.5 h-2.5"></i>
+                <span>Hide</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-1 flex items-stretch gap-1">
+            <button id="btn-sell" type="button" class="flex-1 min-w-[68px] sm:w-24 bg-mt5-sell hover:bg-mt5-sellHover active:scale-[0.98] text-white rounded-sm px-1.5 py-1 flex flex-col justify-between transition shadow-inner cursor-pointer text-left">
+              <div class="flex items-center justify-between w-full text-[9px] font-bold tracking-wider opacity-95">
+                <span>SELL</span>
+                <span class="text-[8px] font-normal opacity-80 hidden xs:inline">BID</span>
+              </div>
+              <div id="mt5-sell-price" class="font-mono font-extrabold text-center leading-none my-0.5 tracking-tight">
+                <span class="text-[10px] opacity-90">263</span><span class="text-base sm:text-lg">5.5</span><span class="text-[9px] align-top">0</span>
+              </div>
+            </button>
+
+            <div class="w-16 sm:w-20 bg-[#14171f] border border-mt5-border rounded-sm flex flex-col justify-between p-0.5 shrink-0">
+              <div class="text-[8px] text-center text-tv-muted font-mono uppercase">Lot</div>
+              <div class="flex items-center justify-between gap-0.5 my-auto">
+                <button id="btn-lot-minus" type="button" class="w-4 h-5 bg-[#252a37] hover:bg-[#32394a] text-white font-bold text-[11px] rounded-sm flex items-center justify-center transition">-</button>
+                <input type="number" id="in-lot" value="0.10" step="0.01" min="0.01" class="w-8 sm:w-9 bg-transparent text-center font-mono text-[11px] font-bold text-white focus:outline-none">
+                <button id="btn-lot-plus" type="button" class="w-4 h-5 bg-[#252a37] hover:bg-[#32394a] text-white font-bold text-[11px] rounded-sm flex items-center justify-center transition">+</button>
+              </div>
+              <div class="text-[7px] text-center text-tv-muted font-mono">Vol</div>
+            </div>
+
+            <button id="btn-buy" type="button" class="flex-1 min-w-[68px] sm:w-24 bg-mt5-buy hover:bg-mt5-buyHover active:scale-[0.98] text-white rounded-sm px-1.5 py-1 flex flex-col justify-between transition shadow-inner cursor-pointer text-right">
+              <div class="flex items-center justify-between w-full text-[9px] font-bold tracking-wider opacity-95">
+                <span class="text-[8px] font-normal opacity-80 hidden xs:inline">ASK</span>
+                <span>BUY</span>
+              </div>
+              <div id="mt5-buy-price" class="font-mono font-extrabold text-center leading-none my-0.5 tracking-tight">
+                <span class="text-[10px] opacity-90">263</span><span class="text-base sm:text-lg">5.5</span><span class="text-[9px] align-top">0</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div id="mt5-pnl-card" class="w-[126px] sm:w-44 shrink-0 shadow-2xl rounded-md overflow-hidden border border-mt5-border bg-mt5-box/95 backdrop-blur-md flex flex-col justify-between">
+          <div class="flex items-center justify-between px-2 py-0.5 bg-[#252a37] border-b border-mt5-border text-[9px] font-mono">
+            <span class="text-tv-muted font-bold uppercase tracking-wider">Floating PnL</span>
+            <span id="hud-pos-badge" class="px-1 rounded bg-tv-bg text-white font-bold">0 Pos</span>
+          </div>
+
+          <div class="px-2 py-1 flex flex-col justify-center my-auto">
+            <div id="hud-floating-pnl" class="font-mono text-sm sm:text-base font-extrabold text-white leading-tight truncate">
+              $0.00
+            </div>
+            <div class="flex items-center justify-between text-[9px] font-mono text-tv-muted mt-0.5">
+              <span id="hud-floating-pips">0.0 pips</span>
+              <span id="hud-equity-val" class="text-emerald-400/90 font-semibold">$10,000</span>
+            </div>
+          </div>
+
+          <div class="px-1.5 py-0.5 bg-[#14171f] border-t border-mt5-border/70 flex items-center justify-between text-[9px] font-mono">
+            <span id="hud-balance-lbl" class="text-tv-muted truncate">Bal: $10,000</span>
+            <button id="btn-hud-close-all" type="button" class="hidden px-1.5 py-0.2 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[8px] transition">
+              Close All
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="mt5-sltp-row" class="pointer-events-auto shadow-xl rounded-md border border-mt5-border bg-mt5-box/95 backdrop-blur-md p-1.5 grid grid-cols-3 gap-1.5 text-[10px] font-mono">
+        <div class="bg-[#14171f] border border-mt5-border rounded-sm px-1.5 py-0.5">
+          <div class="flex justify-between items-center text-[8px] text-rose-400 font-bold">
+            <span>SL (Harga)</span>
+            <button type="button" id="btn-clear-sl" class="text-tv-muted hover:text-white px-0.5" title="Kosongkan SL (pakai Auto 60 pips)">×</button>
+          </div>
+          <input type="text" inputmode="decimal" id="in-sl-price" placeholder="Auto 60p" class="w-full bg-transparent text-white text-[11px] font-semibold focus:outline-none placeholder:text-rose-400/60">
+        </div>
+
+        <div class="bg-[#14171f] border border-mt5-border rounded-sm px-1.5 py-0.5">
+          <div class="flex justify-between items-center text-[8px] text-emerald-400 font-bold">
+            <span>TP (Harga)</span>
+            <button type="button" id="btn-clear-tp" class="text-tv-muted hover:text-white px-0.5" title="Kosongkan TP (pakai Auto 120 pips)">×</button>
+          </div>
+          <input type="text" inputmode="decimal" id="in-tp-price" placeholder="Auto 120p" class="w-full bg-transparent text-white text-[11px] font-semibold focus:outline-none placeholder:text-emerald-400/60">
+        </div>
+
+        <div class="bg-[#14171f] border border-mt5-border rounded-sm px-1.5 py-0.5 flex flex-col justify-center items-center">
+          <span class="text-[8px] text-tv-muted uppercase">Auto SL/TP</span>
+          <label class="inline-flex items-center gap-1 cursor-pointer mt-0.5">
+            <input type="checkbox" id="toggle-auto-sltp" checked class="accent-tv-green w-3.5 h-3.5 cursor-pointer">
+            <span id="auto-sltp-status" class="text-[10px] font-bold text-tv-green">ON</span>
+          </label>
+        </div>
+      </div>
+
+    </div>
+
+    <div id="ohlc-hud" class="hidden lg:flex absolute top-2 right-16 z-20 pointer-events-none bg-tv-panel/85 backdrop-blur-sm border border-tv-border/80 rounded-lg px-2.5 py-1 text-[11px] font-mono items-center gap-2.5">
+      <span id="chart-title" class="font-sans font-bold text-white">XAUUSD · H1</span>
+      <span id="lbl-time" class="text-amber-400">-</span>
+      <span>O <span id="lbl-o" class="text-white">-</span></span>
+      <span>H <span id="lbl-h" class="text-tv-green">-</span></span>
+      <span>L <span id="lbl-l" class="text-tv-red">-</span></span>
+      <span>C <span id="lbl-c" class="text-white">-</span></span>
+      <span id="candle-progress" class="text-tv-muted border-l border-tv-border pl-2">0/0</span>
+    </div>
+
+    <div id="tv-chart-container" class="w-full h-full"></div>
+  </section>
+
+  <!-- 3. PANEL BAWAH: POSISI AKTIF & JURNAL WINRATE OTOMATIS -->
+  <section id="bottom-journal-section" class="flex-1 max-w-7xl w-full mx-auto p-3 flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-tv-border pb-2">
+      <div class="flex items-center gap-2">
+        <button id="tab-btn-positions" class="tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold bg-tv-blue text-white transition flex items-center gap-1.5">
+          <span>Posisi Aktif</span>
+          <span id="badge-open-count" class="bg-white/20 px-1.5 py-0.2 rounded-full text-[11px]">0</span>
+        </button>
+        <button id="tab-btn-journal" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-tv-panel text-tv-muted hover:text-white transition flex items-center gap-1.5">
+          <span>Jurnal & Winrate</span>
+          <span id="badge-winrate" class="bg-tv-bg px-1.5 py-0.2 rounded-full text-[11px] text-tv-green">0%</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-close-all" class="hidden text-xs bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-200 px-3 py-1.5 rounded-lg transition">
+          Tutup Semua Posisi
+        </button>
+        <button id="btn-export-csv" class="hidden text-xs bg-tv-panel hover:bg-tv-hover border border-tv-border px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-tv-text transition">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-tv-blue"></i>
+          <span>Export Jurnal CSV</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="tab-content-positions" class="space-y-2">
+      <div id="open-positions-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <div class="col-span-full bg-tv-panel/50 border border-dashed border-tv-border rounded-xl p-6 text-center text-xs text-tv-muted">
+          Belum ada posisi terbuka. Klik tombol <strong class="text-mt5-sell">SELL</strong> atau <strong class="text-mt5-buy">BUY</strong> pada kotak MT5 di sudut kiri atas chart!
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-content-journal" class="hidden space-y-3">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bg-tv-panel border border-tv-border rounded-xl p-3">
+          <div class="text-[11px] text-tv-muted">Winrate</div>
+          <div id="stat-winrate" class="text-xl font-mono font-bold text-white mt-0.5">0.0%</div>
+          <div id="stat-wl" class="text-[11px] text-tv-muted font-mono">0 Win / 0 Loss</div>
+        </div>
+        <div class="bg-tv-panel border border-tv-border rounded-xl p-3">
+          <div class="text-[11px] text-tv-muted">Total Profit / Loss</div>
+          <div id="stat-pnl" class="text-xl font-mono font-bold text-white mt-0.5">$0.00</div>
+          <div id="stat-roi" class="text-[11px] text-tv-muted font-mono">0.00% dari modal</div>
+        </div>
+        <div class="bg-tv-panel border border-tv-border rounded-xl p-3">
+          <div class="text-[11px] text-tv-muted">Total Transaksi</div>
+          <div id="stat-trades" class="text-xl font-mono font-bold text-white mt-0.5">0</div>
+          <div class="text-[11px] text-tv-muted">Trade selesai</div>
+        </div>
+        <div class="bg-tv-panel border border-tv-border rounded-xl p-3">
+          <div class="text-[11px] text-tv-muted">Profit Factor</div>
+          <div id="stat-pf" class="text-xl font-mono font-bold text-white mt-0.5">0.00</div>
+          <div class="text-[11px] text-tv-muted">Rasio Profit / Loss</div>
+        </div>
+      </div>
+
+      <div class="bg-tv-panel border border-tv-border rounded-xl overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-tv-bg text-tv-muted uppercase text-[10px] border-b border-tv-border">
+            <tr>
+              <th class="py-2.5 px-3">#</th>
+              <th class="py-2.5 px-3">Pair</th>
+              <th class="py-2.5 px-3">Tipe</th>
+              <th class="py-2.5 px-3 text-right">Lot</th>
+              <th class="py-2.5 px-3 text-right">Entry</th>
+              <th class="py-2.5 px-3 text-right">Exit</th>
+              <th class="py-2.5 px-3 text-right">Profit/Loss</th>
+              <th class="py-2.5 px-3 text-center">Hasil</th>
+              <th class="py-2.5 px-3">Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="journal-body" class="divide-y divide-tv-border font-mono">
+            <tr>
+              <td colspan="9" class="py-6 text-center text-tv-muted font-sans">
+                Jurnal masih kosong. Tutup posisi atau biarkan menyentuh SL/TP untuk merekam otomatis.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const TF_SECONDS = {
+      M1: 60,
+      M5: 300,
+      M15: 900,
+      M30: 1800,
+      H1: 3600,
+      H4: 14400,
+      D1: 86400,
+    };
+
+    function detectTimeframeLabel(stepSec) {
+      if (stepSec <= 90) return 'M1';
+      if (stepSec <= 450) return 'M5';
+      if (stepSec <= 1350) return 'M15';
+      if (stepSec <= 2700) return 'M30';
+      if (stepSec <= 7200) return 'H1';
+      if (stepSec <= 28800) return 'H4';
+      return 'D1';
+    }
+
+    function generateBaseM1Data(pair) {
+      let price, volM1, driftM1, decimals, pipSize, contractSize;
+      if (pair === 'XAUUSD') {
+        price = 2635.50;
+        volM1 = 0.68;
+        driftM1 = 0.004;
+        decimals = 2;
+        pipSize = 0.1;
+        contractSize = 100;
+      } else if (pair === 'EURUSD') {
+        price = 1.08400;
+        volM1 = 0.00018;
+        driftM1 = 0.000001;
+        decimals = 5;
+        pipSize = 0.0001;
+        contractSize = 100000;
+      } else {
+        price = 64200.0;
+        volM1 = 45.0;
+        driftM1 = 1.2;
+        decimals = 1;
+        pipSize = 1.0;
+        contractSize = 1;
+      }
+
+      let seed = pair === 'XAUUSD' ? 88421 : (pair === 'EURUSD' ? 19283 : 55109);
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      const randn = () => {
+        const u1 = Math.max(1e-7, rand());
+        const u2 = rand();
+        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+      };
+
+      const totalM1 = 17280;
+      const m1Bars = [];
+      let timeUnix = Math.floor(new Date('2025-02-03T00:00:00Z').getTime() / 1000);
+
+      for (let i = 0; i < totalM1; i++) {
+        const macroTrend = Math.sin(i / 2400) * 0.45 + Math.cos(i / 720) * 0.35;
+        const microSwing = Math.sin(i / 45) * 0.25;
+        const hourOfDay = Math.floor((timeUnix % 86400) / 3600);
+        const sessionBoost = (hourOfDay >= 12 && hourOfDay <= 20) ? 1.45 : 0.75;
+
+        const open = price;
+        const delta = driftM1 + (macroTrend + microSwing) * (volM1 * 0.18) + randn() * volM1 * sessionBoost;
+        const close = Math.max(volM1 * 20, open + delta);
+        const high = Math.max(open, close) + Math.abs(randn()) * volM1 * 0.55 * sessionBoost;
+        const low = Math.min(open, close) - Math.abs(randn()) * volM1 * 0.55 * sessionBoost;
+
+        m1Bars.push({
+          time: timeUnix,
+          open: Number(open.toFixed(decimals)),
+          high: Number(high.toFixed(decimals)),
+          low: Number(low.toFixed(decimals)),
+          close: Number(close.toFixed(decimals)),
+        });
+
+        price = close;
+        timeUnix += 60;
+      }
+
+      return { m1Bars, decimals, pipSize, contractSize };
+    }
+
+    function buildTimeframeSeries(baseBars, baseStepSec, targetTf, maxTimeUnix) {
+      const targetSec = TF_SECONDS[targetTf] || 3600;
+      const effectiveBucketSec = Math.max(targetSec, baseStepSec);
+      const out = [];
+      let currentBucket = null;
+
+      for (let i = 0; i < baseBars.length; i++) {
+        const b = baseBars[i];
+        if (b.time > maxTimeUnix) break;
+
+        const bucketStart = Math.floor(b.time / effectiveBucketSec) * effectiveBucketSec;
+        if (!currentBucket || currentBucket.time !== bucketStart) {
+          if (currentBucket) out.push(currentBucket);
+          currentBucket = {
+            time: bucketStart,
+            open: b.open,
+            high: b.high,
+            low: b.low,
+            close: b.close,
+          };
+        } else {
+          if (b.high > currentBucket.high) currentBucket.high = b.high;
+          if (b.low < currentBucket.low) currentBucket.low = b.low;
+          currentBucket.close = b.close;
+        }
+      }
+      if (currentBucket) out.push(currentBucket);
+      return out;
+    }
+
+    function parseFlexibleTimestamp(rawDate, rawTime = '') {
+      const combined = `${rawDate} ${rawTime}`.trim().replace(/^"|"$/g, '');
+      if (!combined) return NaN;
+
+      if (/^\d{10}$/.test(combined)) return parseInt(combined, 10);
+      if (/^\d{13}$/.test(combined)) return Math.floor(parseInt(combined, 10) / 1000);
+
+      const mtMatch = combined.match(/^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (mtMatch) {
+        const y = parseInt(mtMatch[1], 10);
+        const m = parseInt(mtMatch[2], 10) - 1;
+        const d = parseInt(mtMatch[3], 10);
+        const hr = mtMatch[4] ? parseInt(mtMatch[4], 10) : 0;
+        const min = mtMatch[5] ? parseInt(mtMatch[5], 10) : 0;
+        const sec = mtMatch[6] ? parseInt(mtMatch[6], 10) : 0;
+        return Math.floor(Date.UTC(y, m, d, hr, min, sec) / 1000);
+      }
+
+      const slashMatch = combined.match(/^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (slashMatch) {
+        let p1 = parseInt(slashMatch[1], 10);
+        let p2 = parseInt(slashMatch[2], 10);
+        const y = parseInt(slashMatch[3], 10);
+        const m = (p1 > 12 ? p2 : p1) - 1;
+        const d = p1 > 12 ? p1 : p2;
+        const hr = slashMatch[4] ? parseInt(slashMatch[4], 10) : 0;
+        const min = slashMatch[5] ? parseInt(slashMatch[5], 10) : 0;
+        const sec = slashMatch[6] ? parseInt(slashMatch[6], 10) : 0;
+        return Math.floor(Date.UTC(y, m, d, hr, min, sec) / 1000);
+      }
+
+      const fallback = Date.parse(combined + (combined.includes('Z') || combined.includes('+') ? '' : ' UTC'));
+      return !isNaN(fallback) ? Math.floor(fallback / 1000) : NaN;
+    }
+
+    function splitCSVLine(line, delimiter) {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delimiter && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
+    function parseUniversalCSV(text) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 5) return { error: 'Data CSV terlalu sedikit barisnya.' };
+
+      const sampleLine = lines[Math.min(1, lines.length - 1)];
+      let delimiter = ',';
+      if (sampleLine.includes('\t')) delimiter = '\t';
+      else if (sampleLine.includes(';')) delimiter = ';';
+
+      const bars = [];
+      let fallbackTime = Math.floor(new Date('2025-01-01T00:00:00Z').getTime() / 1000);
+
+      for (let i = 0; i < lines.length; i++) {
+        const cols = splitCSVLine(lines[i], delimiter);
+        if (cols.length < 5) continue;
+        if (/[a-zA-Z]/.test(cols[0]) && !/^\d/.test(cols[0])) continue;
+
+        let tUnix = NaN, o, h, l, c;
+        if (cols.length >= 6 && isNaN(Number(cols[1])) && !isNaN(parseFloat(cols[2]))) {
+          tUnix = parseFlexibleTimestamp(cols[0], cols[1]);
+          o = parseFloat(cols[2]);
+          h = parseFloat(cols[3]);
+          l = parseFloat(cols[4]);
+          c = parseFloat(cols[5]);
+        } else {
+          tUnix = parseFlexibleTimestamp(cols[0]);
+          o = parseFloat(cols[1]);
+          h = parseFloat(cols[2]);
+          l = parseFloat(cols[3]);
+          c = parseFloat(cols[4]);
+        }
+
+        if (isNaN(o) || isNaN(h) || isNaN(l) || isNaN(c)) continue;
+        if (isNaN(tUnix)) {
+          tUnix = fallbackTime;
+          fallbackTime += 60;
+        }
+        bars.push({ time: tUnix, open: o, high: h, low: l, close: c });
+      }
+
+      if (bars.length < 10) {
+        return { error: 'Format kolom OHLC tidak dikenali. Pastikan berisi Date, Open, High, Low, Close.' };
+      }
+
+      bars.sort((a, b) => a.time - b.time);
+      const uniqueBars = [];
+      for (let i = 0; i < bars.length; i++) {
+        if (uniqueBars.length === 0 || bars[i].time > uniqueBars[uniqueBars.length - 1].time) {
+          uniqueBars.push(bars[i]);
+        }
+      }
+
+      const diffs = [];
+      for (let i = 1; i < Math.min(uniqueBars.length, 200); i++) {
+        const d = uniqueBars[i].time - uniqueBars[i - 1].time;
+        if (d > 0 && d <= 86400 * 3) diffs.push(d);
+      }
+      diffs.sort((a, b) => a - b);
+      const medianStep = diffs.length > 0 ? diffs[Math.floor(diffs.length / 2)] : 60;
+
+      let detectedStep = 60;
+      if (medianStep >= 64800) detectedStep = 86400;
+      else if (medianStep >= 10800) detectedStep = 14400;
+      else if (medianStep >= 2700) detectedStep = 3600;
+      else if (medianStep >= 1200) detectedStep = 1800;
+      else if (medianStep >= 600) detectedStep = 900;
+      else if (medianStep >= 180) detectedStep = 300;
+      else detectedStep = 60;
+
+      return { bars: uniqueBars, detectedStep };
+    }
+
+    const app = {
+      pair: 'XAUUSD',
+      tf: 'H1',
+      baseBars: [],
+      baseStepSec: 60,
+      replayBaseIdx: 4320,
+      decimals: 2,
+      pipSize: 0.1,
+      contractSize: 100,
+
+      autoSLTP: true,
+      isPlaying: false,
+      isFullscreen: false,
+      isTradeHudHidden: false,
+      timer: null,
+      speed: 800,
+
+      initialBalance: 10000,
+      balance: 10000,
+      openPositions: [],
+      closedTrades: [],
+      nextTradeId: 1,
+
+      chart: null,
+      candleSeries: null,
+      ema20Series: null,
+      ema50Series: null,
+      ema200Series: null,
+      bbUpperSeries: null,
+      bbLowerSeries: null,
+      currentTfBars: [],
+    };
+
+    function initChart() {
+      const container = document.getElementById('tv-chart-container');
+      app.chart = LightweightCharts.createChart(container, {
+        layout: {
+          background: { type: 'solid', color: '#131722' },
+          textColor: '#d1d4dc',
+          fontFamily: "'Inter', sans-serif",
+        },
+        grid: {
+          vertLines: { color: '#1e222d' },
+          horzLines: { color: '#1e222d' },
+        },
+        crosshair: {
+          mode: LightweightCharts.CrosshairMode.Normal,
+          vertLine: { color: '#787b86', width: 1, style: 2, labelBackgroundColor: '#2962ff' },
+          horzLine: { color: '#787b86', width: 1, style: 2, labelBackgroundColor: '#2962ff' },
+        },
+        rightPriceScale: {
+          borderColor: '#2a2e39',
+          autoScale: true,
+        },
+        timeScale: {
+          borderColor: '#2a2e39',
+          timeVisible: true,
+          secondsVisible: false,
+          rightOffset: 10,
+        },
+        handleScroll: { vertTouchDrag: true, horzTouchDrag: true },
+        handleScale: { axisPressedMouseMove: true, pinch: true, mouseWheel: true },
+      });
+
+      app.candleSeries = app.chart.addCandlestickSeries({
+        upColor: '#089981',
+        downColor: '#f23645',
+        borderVisible: false,
+        wickUpColor: '#089981',
+        wickDownColor: '#f23645',
+      });
+
+      app.ema20Series = app.chart.addLineSeries({ color: '#fbbf24', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+      app.ema50Series = app.chart.addLineSeries({ color: '#22d3ee', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+      app.ema200Series = app.chart.addLineSeries({ color: '#c084fc', lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+      app.bbUpperSeries = app.chart.addLineSeries({ color: 'rgba(59, 130, 246, 0.55)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+      app.bbLowerSeries = app.chart.addLineSeries({ color: 'rgba(59, 130, 246, 0.55)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+
+      app.chart.subscribeCrosshairMove((param) => {
+        if (!param || !param.time || !param.seriesData) {
+          const last = getCurrentBaseBar();
+          if (last) setOHLCLabels(last, last.time);
+          return;
+        }
+        const bar = param.seriesData.get(app.candleSeries);
+        if (bar) setOHLCLabels(bar, param.time);
+      });
+
+      const resizeObserver = new ResizeObserver(() => {
+        app.chart.applyOptions({
+          width: container.clientWidth,
+          height: container.clientHeight,
+        });
+      });
+      resizeObserver.observe(container);
+    }
+
+    function calcEMA(bars, period) {
+      const k = 2 / (period + 1);
+      const out = [];
+      let ema = bars[0]?.close || 0;
+      for (let i = 0; i < bars.length; i++) {
+        ema = i === 0 ? bars[i].close : (bars[i].close * k + ema * (1 - k));
+        if (i >= period - 1) out.push({ time: bars[i].time, value: Number(ema.toFixed(app.decimals)) });
+      }
+      return out;
+    }
+
+    function calcBB(bars, period = 20, mult = 2) {
+      const upper = [], lower = [];
+      for (let i = period - 1; i < bars.length; i++) {
+        let sum = 0;
+        for (let j = i - period + 1; j <= i; j++) sum += bars[j].close;
+        const mean = sum / period;
+        let sqSum = 0;
+        for (let j = i - period + 1; j <= i; j++) sqSum += Math.pow(bars[j].close - mean, 2);
+        const std = Math.sqrt(sqSum / period);
+        upper.push({ time: bars[i].time, value: Number((mean + mult * std).toFixed(app.decimals)) });
+        lower.push({ time: bars[i].time, value: Number((mean - mult * std).toFixed(app.decimals)) });
+      }
+      return { upper, lower };
+    }
+
+    function updateIndicators(tfBars) {
+      const showEma20 = document.getElementById('ind-ema20').checked;
+      const showEma50 = document.getElementById('ind-ema50').checked;
+      const showEma200 = document.getElementById('ind-ema200').checked;
+      const showBB = document.getElementById('ind-bb').checked;
+
+      app.ema20Series.setData(showEma20 ? calcEMA(tfBars, 20) : []);
+      app.ema50Series.setData(showEma50 ? calcEMA(tfBars, 50) : []);
+      app.ema200Series.setData(showEma200 ? calcEMA(tfBars, 200) : []);
+
+      if (showBB) {
+        const bb = calcBB(tfBars, 20, 2);
+        app.bbUpperSeries.setData(bb.upper);
+        app.bbLowerSeries.setData(bb.lower);
+      } else {
+        app.bbUpperSeries.setData([]);
+        app.bbLowerSeries.setData([]);
+      }
+    }
+
+    function setOHLCLabels(bar, timeUnix) {
+      document.getElementById('lbl-o').textContent = bar.open.toFixed(app.decimals);
+      document.getElementById('lbl-h').textContent = bar.high.toFixed(app.decimals);
+      document.getElementById('lbl-l').textContent = bar.low.toFixed(app.decimals);
+      document.getElementById('lbl-c').textContent = bar.close.toFixed(app.decimals);
+      if (timeUnix) document.getElementById('lbl-time').textContent = formatUnixTime(timeUnix);
+    }
+
+    function getCurrentBaseBar() {
+      return app.baseBars[app.replayBaseIdx - 1] || app.baseBars[0];
+    }
+
+    function renderChartForCurrentTime(fit = false) {
+      const currentBar = getCurrentBaseBar();
+      if (!currentBar) return;
+
+      const tfBars = buildTimeframeSeries(app.baseBars, app.baseStepSec, app.tf, currentBar.time);
+      app.currentTfBars = tfBars;
+
+      app.candleSeries.setData(tfBars);
+      app.candleSeries.applyOptions({
+        priceFormat: {
+          type: 'price',
+          precision: app.decimals,
+          minMove: Number((1 / Math.pow(10, app.decimals)).toFixed(app.decimals)),
+        }
+      });
+
+      updateIndicators(tfBars);
+
+      if (fit) app.chart.timeScale().fitContent();
+
+      const lastTfBar = tfBars[tfBars.length - 1] || currentBar;
+      setOHLCLabels(lastTfBar, currentBar.time);
+    }
+
+    function formatMT5PriceHTML(priceNum, decimals) {
+      const str = priceNum.toFixed(decimals);
+      if (str.length <= 3) {
+        return `<span class="text-base sm:text-lg">${str}</span>`;
+      }
+      if (decimals >= 5) {
+        const prefix = str.slice(0, -3);
+        const bigPips = str.slice(-3, -1);
+        const pipette = str.slice(-1);
+        return `<span class="text-[10px] opacity-90">${prefix}</span><span class="text-base sm:text-lg">${bigPips}</span><span class="text-[9px] align-top ml-0.5">${pipette}</span>`;
+      } else if (decimals === 2) {
+        const prefix = str.slice(0, -4);
+        const bigPips = str.slice(-4, -1);
+        const lastDigit = str.slice(-1);
+        return `<span class="text-[10px] opacity-90">${prefix}</span><span class="text-base sm:text-lg">${bigPips}</span><span class="text-[9px] align-top ml-0.5">${lastDigit}</span>`;
+      } else {
+        const prefix = str.slice(0, -2);
+        const bigPips = str.slice(-2);
+        return `<span class="text-[10px] opacity-90">${prefix}</span><span class="text-base sm:text-lg">${bigPips}</span>`;
+      }
+    }
+
+    function parseLocaleNumber(rawStr) {
+      if (!rawStr) return NaN;
+      const cleaned = String(rawStr).trim().replace(',', '.');
+      if (cleaned === '') return NaN;
+      return parseFloat(cleaned);
+    }
+
+    function executeOrder(side) {
+      const currentBar = getCurrentBaseBar();
+      if (!currentBar) return;
+
+      const entryPrice = currentBar.close;
+      const lot = parseLocaleNumber(document.getElementById('in-lot').value) || 0.10;
+      const parsedSL = parseLocaleNumber(document.getElementById('in-sl-price').value);
+      const parsedTP = parseLocaleNumber(document.getElementById('in-tp-price').value);
+
+      if (lot <= 0) {
+        toast('Volume Lot harus lebih dari 0', 'error');
+        return;
+      }
+
+      const defaultSlDistance = 60 * app.pipSize;
+      const defaultTpDistance = 120 * app.pipSize;
+
+      let slPrice = null;
+      let tpPrice = null;
+
+      if (app.autoSLTP) {
+        slPrice = (!isNaN(parsedSL) && parsedSL > 0)
+          ? Number(parsedSL.toFixed(app.decimals))
+          : Number((side === 'BUY' ? entryPrice - defaultSlDistance : entryPrice + defaultSlDistance).toFixed(app.decimals));
+
+        tpPrice = (!isNaN(parsedTP) && parsedTP > 0)
+          ? Number(parsedTP.toFixed(app.decimals))
+          : Number((side === 'BUY' ? entryPrice + defaultTpDistance : entryPrice - defaultTpDistance).toFixed(app.decimals));
+      } else {
+        if (!isNaN(parsedSL) && parsedSL > 0) slPrice = Number(parsedSL.toFixed(app.decimals));
+        if (!isNaN(parsedTP) && parsedTP > 0) tpPrice = Number(parsedTP.toFixed(app.decimals));
+      }
+
+      if (slPrice !== null) {
+        if (side === 'BUY' && slPrice >= entryPrice) {
+          toast(`Gagal: Untuk BUY, SL (${slPrice}) harus di bawah harga (${entryPrice.toFixed(app.decimals)})`, 'error');
+          return;
+        }
+        if (side === 'SELL' && slPrice <= entryPrice) {
+          toast(`Gagal: Untuk SELL, SL (${slPrice}) harus di atas harga (${entryPrice.toFixed(app.decimals)})`, 'error');
+          return;
+        }
+      }
+
+      if (tpPrice !== null) {
+        if (side === 'BUY' && tpPrice <= entryPrice) {
+          toast(`Gagal: Untuk BUY, TP (${tpPrice}) harus di atas harga (${entryPrice.toFixed(app.decimals)})`, 'error');
+          return;
+        }
+        if (side === 'SELL' && tpPrice >= entryPrice) {
+          toast(`Gagal: Untuk SELL, TP (${tpPrice}) harus di bawah harga (${entryPrice.toFixed(app.decimals)})`, 'error');
+          return;
+        }
+      }
+
+      const tradeId = app.nextTradeId++;
+
+      const entryLine = app.candleSeries.createPriceLine({
+        price: entryPrice,
+        color: '#089981',
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: `#${tradeId} ${side.toLowerCase()} ${lot.toFixed(2)}`,
+      });
+
+      const slLine = slPrice !== null ? app.candleSeries.createPriceLine({
+        price: slPrice,
+        color: '#f23645',
+        lineWidth: 2,
+        lineStyle: LightweightCharts.LineStyle.Dotted,
+        axisLabelVisible: true,
+        title: `#${tradeId} SL`,
+      }) : null;
+
+      const tpLine = tpPrice !== null ? app.candleSeries.createPriceLine({
+        price: tpPrice,
+        color: '#1b6ce5',
+        lineWidth: 2,
+        lineStyle: LightweightCharts.LineStyle.Dotted,
+        axisLabelVisible: true,
+        title: `#${tradeId} TP`,
+      }) : null;
+
+      app.openPositions.push({
+        id: tradeId,
+        pair: app.pair,
+        side,
+        lot,
+        entryPrice,
+        entryTime: formatUnixTime(currentBar.time),
+        slPrice,
+        tpPrice,
+        entryLine,
+        slLine,
+        tpLine,
+      });
+
+      const slInfo = slPrice !== null ? `SL ${slPrice.toFixed(app.decimals)}` : 'No SL';
+      const tpInfo = tpPrice !== null ? `TP ${tpPrice.toFixed(app.decimals)}` : 'No TP';
+      toast(`#${tradeId} ${side} ${lot.toFixed(2)} @ ${entryPrice.toFixed(app.decimals)} (${slInfo} | ${tpInfo})`, side === 'BUY' ? 'success' : 'warning');
+      refreshUI();
+    }
+
+    function closePosition(id, exitPrice = null, exitTimeUnix = null, reason = 'Manual Close') {
+      const idx = app.openPositions.findIndex(p => p.id === id);
+      if (idx === -1) return;
+
+      const pos = app.openPositions[idx];
+      const currentBar = getCurrentBaseBar();
+      const finalExitPrice = exitPrice !== null ? exitPrice : currentBar.close;
+      const finalExitTime = formatUnixTime(exitTimeUnix !== null ? exitTimeUnix : currentBar.time);
+
+      if (pos.entryLine) app.candleSeries.removePriceLine(pos.entryLine);
+      if (pos.slLine) app.candleSeries.removePriceLine(pos.slLine);
+      if (pos.tpLine) app.candleSeries.removePriceLine(pos.tpLine);
+
+      const pnl = calcPnL(pos, finalExitPrice);
+      app.balance += pnl;
+      app.openPositions.splice(idx, 1);
+
+      app.closedTrades.unshift({
+        id: pos.id,
+        pair: pos.pair,
+        side: pos.side,
+        lot: pos.lot,
+        entryPrice: pos.entryPrice,
+        exitPrice: Number(finalExitPrice.toFixed(app.decimals)),
+        entryTime: pos.entryTime,
+        exitTime: finalExitTime,
+        pnl: Number(pnl.toFixed(2)),
+        result: pnl >= 0 ? 'WIN' : 'LOSS',
+        reason,
+      });
+
+      const sign = pnl >= 0 ? '+' : '';
+      toast(`#${pos.id} ${reason}: ${sign}$${pnl.toFixed(2)}`, pnl >= 0 ? 'success' : 'error');
+      refreshUI();
+    }
+
+    function checkAutoSLTPOnBar(bar) {
+      if (!app.autoSLTP || app.openPositions.length === 0) return;
+
+      const activeCopy = [...app.openPositions];
+      activeCopy.forEach(pos => {
+        if (pos.side === 'BUY') {
+          if (pos.slPrice !== null && bar.low <= pos.slPrice) {
+            closePosition(pos.id, pos.slPrice, bar.time, 'Auto SL');
+          } else if (pos.tpPrice !== null && bar.high >= pos.tpPrice) {
+            closePosition(pos.id, pos.tpPrice, bar.time, 'Auto TP');
+          }
+        } else {
+          if (pos.slPrice !== null && bar.high >= pos.slPrice) {
+            closePosition(pos.id, pos.slPrice, bar.time, 'Auto SL');
+          } else if (pos.tpPrice !== null && bar.low <= pos.tpPrice) {
+            closePosition(pos.id, pos.tpPrice, bar.time, 'Auto TP');
+          }
+        }
+      });
+    }
+
+    function closeAllPositions() {
+      if (app.openPositions.length === 0) return;
+      const copy = [...app.openPositions];
+      copy.forEach(p => closePosition(p.id, null, null, 'Close All'));
+    }
+
+    function calcPnL(pos, currentPrice) {
+      const diff = pos.side === 'BUY' ? (currentPrice - pos.entryPrice) : (pos.entryPrice - currentPrice);
+      return diff * pos.lot * app.contractSize;
+    }
+
+    function stepNextCandle() {
+      if (app.replayBaseIdx >= app.baseBars.length) {
+        stopAutoPlay();
+        toast('Data historis telah selesai!', 'info');
+        return;
+      }
+
+      const tfSec = TF_SECONDS[app.tf] || 3600;
+      const stepsToAdvance = Math.max(1, Math.round(tfSec / app.baseStepSec));
+      const targetIdx = Math.min(app.baseBars.length, app.replayBaseIdx + stepsToAdvance);
+
+      for (let i = app.replayBaseIdx; i < targetIdx; i++) {
+        const bar = app.baseBars[i];
+        app.replayBaseIdx = i + 1;
+        checkAutoSLTPOnBar(bar);
+      }
+
+      renderChartForCurrentTime(false);
+      refreshUI();
+    }
+
+    function toggleAutoPlay() {
+      if (app.isPlaying) {
+        stopAutoPlay();
+      } else {
+        app.isPlaying = true;
+        document.getElementById('play-label').textContent = 'Jeda';
+        document.getElementById('play-icon').setAttribute('data-lucide', 'pause');
+        lucide.createIcons();
+        app.timer = setInterval(stepNextCandle, app.speed);
+      }
+    }
+
+    function stopAutoPlay() {
+      app.isPlaying = false;
+      if (app.timer) clearInterval(app.timer);
+      app.timer = null;
+      document.getElementById('play-label').textContent = 'Jalankan';
+      document.getElementById('play-icon').setAttribute('data-lucide', 'play');
+      lucide.createIcons();
+    }
+
+    function toggleFullscreenMode() {
+      app.isFullscreen = !app.isFullscreen;
+      document.body.classList.toggle('fullscreen-mode', app.isFullscreen);
+
+      const lbl = document.getElementById('fullscreen-label');
+      const icon = document.getElementById('fullscreen-icon');
+      const btn = document.getElementById('btn-fullscreen');
+
+      if (app.isFullscreen) {
+        lbl.textContent = 'Keluar';
+        icon.setAttribute('data-lucide', 'minimize-2');
+        btn.className = 'flex items-center gap-1.5 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/60 text-rose-200 font-bold text-[11px] sm:text-xs px-2.5 py-1.5 rounded-lg transition shadow';
+      } else {
+        lbl.textContent = 'Layar Besar';
+        icon.setAttribute('data-lucide', 'maximize-2');
+        btn.className = 'flex items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/60 text-amber-300 font-bold text-[11px] sm:text-xs px-2.5 py-1.5 rounded-lg transition shadow';
+      }
+      lucide.createIcons();
+
+      setTimeout(() => {
+        const container = document.getElementById('tv-chart-container');
+        if (app.chart && container) {
+          app.chart.applyOptions({
+            width: container.clientWidth,
+            height: container.clientHeight,
+          });
+        }
+      }, 60);
+    }
+
+    function toggleTradeHudVisibility() {
+      app.isTradeHudHidden = !app.isTradeHudHidden;
+      const overlay = document.getElementById('mt5-overlay-wrapper');
+      const pill = document.getElementById('btn-show-hud-pill');
+      const topIcon = document.getElementById('top-hud-eye-icon');
+      const topLbl = document.getElementById('top-hud-eye-label');
+
+      if (app.isTradeHudHidden) {
+        overlay.classList.add('hidden');
+        pill.classList.remove('hidden');
+        topIcon.setAttribute('data-lucide', 'eye');
+        topLbl.textContent = 'Show Panel';
+      } else {
+        overlay.classList.remove('hidden');
+        pill.classList.add('hidden');
+        topIcon.setAttribute('data-lucide', 'eye-off');
+        topLbl.textContent = 'Hide Panel';
+      }
+      lucide.createIcons();
+    }
+
+    function syncDateInputBounds() {
+      if (app.baseBars.length === 0) return;
+      const minDate = new Date(app.baseBars[0].time * 1000).toISOString().slice(0, 10);
+      const maxDate = new Date(app.baseBars[app.baseBars.length - 1].time * 1000).toISOString().slice(0, 10);
+      const curDate = new Date(getCurrentBaseBar().time * 1000).toISOString().slice(0, 10);
+
+      const dateInput = document.getElementById('start-date-input');
+      dateInput.min = minDate;
+      dateInput.max = maxDate;
+      dateInput.value = curDate;
+    }
+
+    function jumpToDate(dateStr) {
+      if (!dateStr || app.baseBars.length === 0) return;
+      stopAutoPlay();
+      const targetUnix = Math.floor(new Date(`${dateStr}T00:00:00Z`).getTime() / 1000);
+      let foundIdx = app.baseBars.findIndex(b => b.time >= targetUnix);
+      if (foundIdx === -1) foundIdx = app.baseBars.length - 1;
+      foundIdx = Math.max(Math.min(30, Math.floor(app.baseBars.length * 0.1)), foundIdx);
+
+      app.replayBaseIdx = foundIdx;
+      renderChartForCurrentTime(true);
+      refreshUI();
+      toast(`Melompat ke tanggal ${dateStr}`, 'info');
+    }
+
+    function switchTimeframe(newTf) {
+      const targetSec = TF_SECONDS[newTf] || 3600;
+      const baseLabel = detectTimeframeLabel(app.baseStepSec);
+
+      if (targetSec < app.baseStepSec) {
+        toast(`Data CSV beresolusi ${baseLabel}, menampilkan candle ${baseLabel} yang tersedia`, 'warning');
+      }
+
+      app.tf = newTf;
+      document.querySelectorAll('.tf-btn').forEach(btn => {
+        const isActive = btn.dataset.tf === newTf;
+        btn.className = isActive
+          ? 'tf-btn active px-1.5 sm:px-2 py-1 rounded-md bg-tv-blue text-white font-bold transition'
+          : 'tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition';
+      });
+      document.getElementById('chart-title').textContent = `${app.pair} · ${app.tf}`;
+      renderChartForCurrentTime(true);
+      refreshUI();
+    }
+
+    function refreshUI() {
+      const currentBar = getCurrentBaseBar();
+      const price = currentBar ? currentBar.close : 0;
+
+      const formattedMT5 = formatMT5PriceHTML(price, app.decimals);
+      document.getElementById('mt5-sell-price').innerHTML = formattedMT5;
+      document.getElementById('mt5-buy-price').innerHTML = formattedMT5;
+      document.getElementById('mt5-symbol-title').textContent = `${app.pair} (${app.tf})`;
+
+      const tfSec = Math.max(TF_SECONDS[app.tf] || 3600, app.baseStepSec);
+      const curTfCount = Math.max(1, Math.floor(app.replayBaseIdx / Math.max(1, tfSec / app.baseStepSec)));
+      const totTfCount = Math.max(1, Math.floor(app.baseBars.length / Math.max(1, tfSec / app.baseStepSec)));
+      document.getElementById('candle-progress').textContent = `${curTfCount}/${totTfCount}`;
+
+      if (currentBar) {
+        document.getElementById('start-date-input').value = new Date(currentBar.time * 1000).toISOString().slice(0, 10);
+      }
+
+      let floating = 0;
+      let totalPips = 0;
+      app.openPositions.forEach(p => {
+        floating += calcPnL(p, price);
+        const diff = p.side === 'BUY' ? (price - p.entryPrice) : (p.entryPrice - price);
+        totalPips += diff / app.pipSize;
+      });
+      const equity = app.balance + floating;
+
+      const pnlText = `${floating > 0 ? '+' : (floating < 0 ? '-' : '')}$${Math.abs(floating).toFixed(2)}`;
+      const pnlColorClass = floating > 0 ? 'text-tv-green' : (floating < 0 ? 'text-tv-red' : 'text-white');
+
+      const hudPnlEl = document.getElementById('hud-floating-pnl');
+      hudPnlEl.textContent = pnlText;
+      hudPnlEl.className = `font-mono text-sm sm:text-base font-extrabold leading-tight truncate ${pnlColorClass}`;
+
+      const pillPnlEl = document.getElementById('pill-floating-pnl');
+      pillPnlEl.textContent = pnlText;
+      pillPnlEl.className = `font-mono text-[11px] font-extrabold border-l border-mt5-border pl-2 ${floating > 0 ? 'text-tv-green' : (floating < 0 ? 'text-tv-red' : 'text-tv-muted')}`;
+
+      const pipsEl = document.getElementById('hud-floating-pips');
+      pipsEl.textContent = `${totalPips >= 0 ? '+' : ''}${totalPips.toFixed(1)} pips`;
+      pipsEl.className = floating > 0 ? 'text-tv-green' : (floating < 0 ? 'text-tv-red' : 'text-tv-muted');
+
+      document.getElementById('hud-pos-badge').textContent = `${app.openPositions.length} Pos`;
+      document.getElementById('hud-balance-lbl').textContent = 'Bal: $' + app.balance.toLocaleString('en-US', { maximumFractionDigits: 0 });
+
+      const hudEqEl = document.getElementById('hud-equity-val');
+      hudEqEl.textContent = '$' + equity.toLocaleString('en-US', { maximumFractionDigits: 0 });
+      hudEqEl.className = equity >= app.balance ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold';
+
+      const hudCloseAllBtn = document.getElementById('btn-hud-close-all');
+      if (app.openPositions.length > 0) {
+        hudCloseAllBtn.classList.remove('hidden');
+      } else {
+        hudCloseAllBtn.classList.add('hidden');
+      }
+
+      document.getElementById('badge-open-count').textContent = app.openPositions.length;
+      const btnCloseAll = document.getElementById('btn-close-all');
+      if (app.openPositions.length > 0 && !document.getElementById('tab-content-positions').classList.contains('hidden')) {
+        btnCloseAll.classList.remove('hidden');
+      } else {
+        btnCloseAll.classList.add('hidden');
+      }
+
+      const openContainer = document.getElementById('open-positions-container');
+      if (app.openPositions.length === 0) {
+        openContainer.innerHTML = `
+          <div class="col-span-full bg-tv-panel/50 border border-dashed border-tv-border rounded-xl p-6 text-center text-xs text-tv-muted">
+            Belum ada posisi terbuka. Klik tombol <strong class="text-mt5-sell">SELL</strong> atau <strong class="text-mt5-buy">BUY</strong> pada kotak MT5 di sudut kiri atas chart!
+          </div>
+        `;
+      } else {
+        openContainer.innerHTML = app.openPositions.map(pos => {
+          const pnl = calcPnL(pos, price);
+          const isWin = pnl >= 0;
+          return `
+            <div class="bg-tv-panel border border-tv-border rounded-xl p-3 flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${pos.side === 'BUY' ? 'bg-mt5-buy/30 text-blue-300' : 'bg-mt5-sell/30 text-rose-300'}">${pos.side}</span>
+                  <span class="font-mono text-xs font-bold text-white">#${pos.id} ${pos.pair} · ${pos.lot.toFixed(2)} Lot</span>
+                </div>
+                <span class="font-mono text-sm font-bold ${isWin ? 'text-tv-green' : 'text-tv-red'}">
+                  ${isWin ? '+' : ''}$${pnl.toFixed(2)}
+                </span>
+              </div>
+              <div class="flex items-center justify-between text-[11px] font-mono text-tv-muted">
+                <span>Entry: ${pos.entryPrice.toFixed(app.decimals)}</span>
+                <span>SL: ${pos.slPrice ? pos.slPrice.toFixed(app.decimals) : 'Off'} | TP: ${pos.tpPrice ? pos.tpPrice.toFixed(app.decimals) : 'Off'}</span>
+              </div>
+              <button onclick="closePosition(${pos.id})" class="w-full bg-tv-bg hover:bg-tv-hover border border-tv-border text-white text-xs font-semibold py-1.5 rounded-lg transition">
+                Tutup Posisi #${pos.id}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const trades = app.closedTrades;
+      const total = trades.length;
+      const wins = trades.filter(t => t.pnl > 0);
+      const losses = trades.filter(t => t.pnl <= 0);
+      const winrate = total > 0 ? (wins.length / total) * 100 : 0;
+      const netPnL = trades.reduce((sum, t) => sum + t.pnl, 0);
+      const roi = (netPnL / app.initialBalance) * 100;
+
+      const grossWin = wins.reduce((s, t) => s + t.pnl, 0);
+      const grossLoss = Math.abs(losses.reduce((s, t) => s + t.pnl, 0));
+      const pf = grossLoss > 0 ? (grossWin / grossLoss) : (grossWin > 0 ? 99.9 : 0);
+
+      document.getElementById('badge-winrate').textContent = `${winrate.toFixed(0)}%`;
+      document.getElementById('stat-winrate').textContent = `${winrate.toFixed(1)}%`;
+      document.getElementById('stat-winrate').className = `text-xl font-mono font-bold mt-0.5 ${winrate >= 50 ? 'text-tv-green' : (total > 0 ? 'text-amber-400' : 'text-white')}`;
+      document.getElementById('stat-wl').textContent = `${wins.length} Win / ${losses.length} Loss`;
+
+      const pnlEl = document.getElementById('stat-pnl');
+      pnlEl.textContent = `${netPnL >= 0 ? '+' : ''}$${netPnL.toFixed(2)}`;
+      pnlEl.className = `text-xl font-mono font-bold mt-0.5 ${netPnL >= 0 ? 'text-tv-green' : 'text-tv-red'}`;
+      document.getElementById('stat-roi').textContent = `${roi >= 0 ? '+' : ''}${roi.toFixed(2)}% dari modal`;
+
+      document.getElementById('stat-trades').textContent = total;
+      document.getElementById('stat-pf').textContent = pf.toFixed(2);
+
+      const jBody = document.getElementById('journal-body');
+      if (total === 0) {
+        jBody.innerHTML = `
+          <tr>
+            <td colspan="9" class="py-6 text-center text-tv-muted font-sans">
+              Jurnal masih kosong. Tutup posisi atau biarkan menyentuh SL/TP untuk merekam otomatis.
+            </td>
+          </tr>
+        `;
+      } else {
+        jBody.innerHTML = trades.map(t => {
+          const isWin = t.pnl >= 0;
+          return `
+            <tr class="hover:bg-tv-bg/60">
+              <td class="py-2 px-3 text-tv-muted">#${t.id}</td>
+              <td class="py-2 px-3 font-bold text-white">${t.pair}</td>
+              <td class="py-2 px-3">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${t.side === 'BUY' ? 'bg-mt5-buy/30 text-blue-300' : 'bg-mt5-sell/30 text-rose-300'}">${t.side}</span>
+              </td>
+              <td class="py-2 px-3 text-right">${t.lot.toFixed(2)}</td>
+              <td class="py-2 px-3 text-right">${t.entryPrice.toFixed(app.decimals)}</td>
+              <td class="py-2 px-3 text-right">${t.exitPrice.toFixed(app.decimals)}</td>
+              <td class="py-2 px-3 text-right font-bold ${isWin ? 'text-tv-green' : 'text-tv-red'}">
+                ${isWin ? '+' : ''}$${t.pnl.toFixed(2)}
+              </td>
+              <td class="py-2 px-3 text-center">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isWin ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${t.result}</span>
+              </td>
+              <td class="py-2 px-3 text-tv-muted font-sans">${t.reason}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function applyLoadedBars(bars, detectedStep, labelName) {
+      clearAllOpenLines();
+      stopAutoPlay();
+
+      app.baseBars = bars;
+      app.baseStepSec = detectedStep;
+      const baseTfLabel = detectTimeframeLabel(app.baseStepSec);
+      app.pair = (labelName || 'CSV_DATA').replace(/\.[^/.]+$/, '').toUpperCase().slice(0, 14);
+
+      const sample = bars[0].close;
+      if (sample < 10) { app.decimals = 5; app.pipSize = 0.0001; app.contractSize = 100000; }
+      else if (sample < 5000) { app.decimals = 2; app.pipSize = 0.1; app.contractSize = 100; }
+      else { app.decimals = 1; app.pipSize = 1.0; app.contractSize = 1; }
+
+      app.tf = baseTfLabel;
+      document.querySelectorAll('.tf-btn').forEach(btn => {
+        const isActive = btn.dataset.tf === app.tf;
+        btn.className = isActive
+          ? 'tf-btn active px-1.5 sm:px-2 py-1 rounded-md bg-tv-blue text-white font-bold transition'
+          : 'tf-btn px-1.5 sm:px-2 py-1 rounded-md text-tv-muted hover:text-white transition';
+      });
+
+      app.replayBaseIdx = Math.max(30, Math.floor(bars.length * 0.25));
+
+      document.getElementById('chart-title').textContent = `${app.pair} · ${app.tf}`;
+      syncDateInputBounds();
+      renderChartForCurrentTime(true);
+      refreshUI();
+      toast(`Data dimuat: ${bars.length.toLocaleString('id-ID')} candle (${baseTfLabel})`, 'success');
+    }
+
+    function handleUploadCSV(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const parsed = parseUniversalCSV(e.target.result);
+        if (parsed.error) {
+          toast(parsed.error, 'error');
+          return;
+        }
+        applyLoadedBars(parsed.bars, parsed.detectedStep, file.name);
+      };
+      reader.readAsText(file);
+    }
+
+    function extractGoogleSheetId(rawInput) {
+      const trimmed = (rawInput || '').trim();
+      if (!trimmed) return '';
+      const match = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      if (match && match[1]) return match[1];
+      if (/^[a-zA-Z0-9-_]{20,}$/.test(trimmed)) return trimmed;
+      return '';
+    }
+
+    function buildFetchEndpoint(rawInput, tabName = '') {
+      const trimmed = (rawInput || '').trim();
+      const cleanTab = (tabName || '').trim();
+
+      if (!trimmed) return '';
+
+      // 1. URL Apps Script (/exec atau /dev)
+      if (/^https:\/\/script\.google\.com\/macros\//i.test(trimmed)) {
+        const sep = trimmed.includes('?') ? '&' : '?';
+        return cleanTab ? `${trimmed}${sep}sheet=${encodeURIComponent(cleanTab)}` : trimmed;
+      }
+
+      // 2. Link Google Sheet atau Sheet ID
+      const sheetId = extractGoogleSheetId(trimmed);
+      if (sheetId) {
+        let url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv`;
+        if (cleanTab) url += `&sheet=${encodeURIComponent(cleanTab)}`;
+        return url;
+      }
+
+      // 3. URL penuh lainnya (misal raw.githubusercontent.com)
+      if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+      }
+
+      // 4. Path file relatif di repo GitHub Pages (misal: data/XAUUSD_H1.csv)
+      const cleanPath = trimmed.replace(/^\/+/, '');
+      return `./${cleanPath}`;
+    }
+
+    async function loadCsvFromEndpoint(rawInput, tabName = '') {
+      const endpointUrl = buildFetchEndpoint(rawInput, tabName);
+      if (!endpointUrl) {
+        toast('Masukkan path file CSV, URL GitHub, atau link Sheet yang valid', 'error');
+        return false;
+      }
+
+      const btnLoad = document.getElementById('btn-load-gsheet');
+      if (btnLoad) {
+        btnLoad.disabled = true;
+        btnLoad.classList.add('opacity-60');
+      }
+
+      try {
+        toast('Mengunduh & memproses CSV...', 'info');
+        const res = await fetch(endpointUrl);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const rawText = await res.text();
+        if (rawText.startsWith('ERROR:')) {
+          throw new Error(rawText.replace(/^ERROR:\s*/i, ''));
+        }
+        if (/<!doctype html>|<html/i.test(rawText) && rawText.includes('accounts.google.com')) {
+          throw new Error('Akses masih dibatasi. Pastikan file bersifat Public.');
+        }
+
+        const parsed = parseUniversalCSV(rawText);
+        if (parsed.error) {
+          toast(parsed.error, 'error');
+          return false;
+        }
+
+        const fileNamePart = decodeURIComponent(String(rawInput).split('/').pop().split('?')[0] || '');
+        const label = tabName ? `GS_${tabName}` : (fileNamePart || 'CLOUD_CSV');
+        applyLoadedBars(parsed.bars, parsed.detectedStep, label);
+        return true;
+      } catch (err) {
+        toast(`Gagal memuat data: ${err.message}`, 'error');
+        return false;
+      } finally {
+        if (btnLoad) {
+          btnLoad.disabled = false;
+          btnLoad.classList.remove('opacity-60');
+        }
+      }
+    }
+
+    async function handleLoadGoogleSheet() {
+      const rawUrlInput = document.getElementById('gsheet-url-input').value;
+      const tabName = document.getElementById('gsheet-tab-input').value.trim();
+      const ok = await loadCsvFromEndpoint(rawUrlInput, tabName);
+      if (ok) {
+        try {
+          localStorage.setItem('probacktest_gsheet_url', rawUrlInput.trim());
+          localStorage.setItem('probacktest_gsheet_tab', tabName);
+        } catch (_) {}
+        closeGoogleSheetModal();
+      }
+    }
+
+    async function autoLoadCsvFromQuery() {
+      const params = new URLSearchParams(window.location.search);
+      const csvParam = params.get('csv');
+      if (csvParam) {
+        await loadCsvFromEndpoint(csvParam);
+      }
+    }
+
+    function openGoogleSheetModal() {
+      try {
+        const savedUrl = localStorage.getItem('probacktest_gsheet_url');
+        const savedTab = localStorage.getItem('probacktest_gsheet_tab');
+        if (savedUrl && !document.getElementById('gsheet-url-input').value) {
+          document.getElementById('gsheet-url-input').value = savedUrl;
+        }
+        if (savedTab && !document.getElementById('gsheet-tab-input').value) {
+          document.getElementById('gsheet-tab-input').value = savedTab;
+        }
+      } catch (_) {}
+      document.getElementById('gsheet-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeGoogleSheetModal() {
+      document.getElementById('gsheet-modal').classList.add('hidden');
+    }
+
+    function exportJournalToCSV() {
+      if (app.closedTrades.length === 0) {
+        toast('Jurnal masih kosong!', 'warning');
+        return;
+      }
+      const header = 'ID,Pair,Type,Lot,EntryPrice,ExitPrice,EntryTime,ExitTime,PnL_USD,Result,Note\n';
+      const rows = app.closedTrades.map(t =>
+        `${t.id},${t.pair},${t.side},${t.lot},${t.entryPrice},${t.exitPrice},"${t.entryTime}","${t.exitTime}",${t.pnl},${t.result},"${t.reason}"`
+      ).join('\n');
+
+      const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Jurnal_MT5_${app.pair}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function formatUnixTime(unixSec) {
+      const d = new Date(unixSec * 1000);
+      return d.toISOString().slice(0, 16).replace('T', ' ');
+    }
+
+    function clearAllOpenLines() {
+      app.openPositions.forEach(p => {
+        if (p.entryLine) app.candleSeries.removePriceLine(p.entryLine);
+        if (p.slLine) app.candleSeries.removePriceLine(p.slLine);
+        if (p.tpLine) app.candleSeries.removePriceLine(p.tpLine);
+      });
+      app.openPositions = [];
+    }
+
+    function loadPair(pair) {
+      stopAutoPlay();
+      clearAllOpenLines();
+      const res = generateBaseM1Data(pair);
+      app.pair = pair;
+      app.baseBars = res.m1Bars;
+      app.baseStepSec = 60;
+      app.decimals = res.decimals;
+      app.pipSize = res.pipSize;
+      app.contractSize = res.contractSize;
+      app.replayBaseIdx = 4320;
+      document.getElementById('chart-title').textContent = `${pair} · ${app.tf}`;
+      syncDateInputBounds();
+      renderChartForCurrentTime(true);
+      refreshUI();
+    }
+
+    function toast(msg, type = 'info') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500 text-rose-200',
+        warning: 'bg-amber-950/95 border-amber-500 text-amber-200',
+        info: 'bg-tv-panel/95 border-tv-blue text-white',
+      };
+      el.className = `border-l-4 px-3 py-2 rounded-lg shadow-xl text-xs font-medium transition-opacity duration-300 ${styles[type]}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2800);
+    }
+
+    document.getElementById('pair-select').addEventListener('change', (e) => loadPair(e.target.value));
+    document.querySelectorAll('.tf-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTimeframe(btn.dataset.tf));
+    });
+    document.getElementById('start-date-input').addEventListener('change', (e) => jumpToDate(e.target.value));
+    document.getElementById('csv-input').addEventListener('change', (e) => {
+      if (e.target.files[0]) handleUploadCSV(e.target.files[0]);
+    });
+
+    document.getElementById('btn-open-gsheet').addEventListener('click', openGoogleSheetModal);
+    document.getElementById('btn-close-gsheet-modal').addEventListener('click', closeGoogleSheetModal);
+    document.getElementById('btn-cancel-gsheet').addEventListener('click', closeGoogleSheetModal);
+    document.getElementById('btn-load-gsheet').addEventListener('click', handleLoadGoogleSheet);
+    document.getElementById('gsheet-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'gsheet-modal') closeGoogleSheetModal();
+    });
+
+    const indPanel = document.getElementById('ind-dropdown-panel');
+    document.getElementById('btn-ind-menu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      indPanel.classList.toggle('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (!document.getElementById('ind-dropdown-wrapper').contains(e.target)) {
+        indPanel.classList.add('hidden');
+      }
+    });
+    ['ind-ema20', 'ind-ema50', 'ind-ema200', 'ind-bb'].forEach(id => {
+      document.getElementById(id).addEventListener('change', () => {
+        updateIndicators(app.currentTfBars);
+      });
+    });
+
+    document.getElementById('btn-next-candle').addEventListener('click', () => {
+      stopAutoPlay();
+      stepNextCandle();
+    });
+    document.getElementById('btn-play').addEventListener('click', toggleAutoPlay);
+    document.getElementById('speed-select').addEventListener('change', (e) => {
+      app.speed = parseInt(e.target.value, 10);
+      if (app.isPlaying) { stopAutoPlay(); toggleAutoPlay(); }
+    });
+
+    document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreenMode);
+    document.getElementById('btn-toggle-trade-hud').addEventListener('click', toggleTradeHudVisibility);
+    document.getElementById('btn-hide-hud-inline').addEventListener('click', toggleTradeHudVisibility);
+    document.getElementById('btn-show-hud-pill').addEventListener('click', toggleTradeHudVisibility);
+
+    document.getElementById('btn-mt5-sltp-drawer').addEventListener('click', () => {
+      document.getElementById('mt5-sltp-row').classList.toggle('hidden');
+    });
+
+    document.getElementById('btn-lot-minus').addEventListener('click', () => {
+      const el = document.getElementById('in-lot');
+      const val = Math.max(0.01, (parseFloat(el.value) || 0.10) - 0.01);
+      el.value = val.toFixed(2);
+    });
+    document.getElementById('btn-lot-plus').addEventListener('click', () => {
+      const el = document.getElementById('in-lot');
+      const val = (parseFloat(el.value) || 0.10) + 0.01;
+      el.value = val.toFixed(2);
+    });
+
+    document.getElementById('toggle-auto-sltp').addEventListener('change', (e) => {
+      app.autoSLTP = e.target.checked;
+      const lbl = document.getElementById('auto-sltp-status');
+      const slInput = document.getElementById('in-sl-price');
+      const tpInput = document.getElementById('in-tp-price');
+
+      lbl.textContent = app.autoSLTP ? 'ON' : 'OFF';
+      lbl.className = `text-[10px] font-bold ${app.autoSLTP ? 'text-tv-green' : 'text-amber-400'}`;
+      slInput.placeholder = app.autoSLTP ? 'Auto 60p' : 'Off';
+      tpInput.placeholder = app.autoSLTP ? 'Auto 120p' : 'Off';
+
+      if (app.autoSLTP) {
+        const curBar = getCurrentBaseBar();
+        if (curBar) checkAutoSLTPOnBar(curBar);
+        toast('Auto SL/TP AKTIF (otomatis 60p SL / 120p TP jika kosong)', 'success');
+      } else {
+        toast('Auto SL/TP NONAKTIF (close manual)', 'warning');
+      }
+    });
+
+    document.getElementById('btn-clear-sl').addEventListener('click', () => { document.getElementById('in-sl-price').value = ''; });
+    document.getElementById('btn-clear-tp').addEventListener('click', () => { document.getElementById('in-tp-price').value = ''; });
+
+    document.getElementById('btn-buy').addEventListener('click', () => executeOrder('BUY'));
+    document.getElementById('btn-sell').addEventListener('click', () => executeOrder('SELL'));
+
+    document.getElementById('btn-reset-all').addEventListener('click', () => {
+      app.balance = app.initialBalance;
+      app.closedTrades = [];
+      app.nextTradeId = 1;
+      loadPair(app.pair);
+      toast('Simulasi direset ke awal', 'info');
+    });
+
+    const tabPosBtn = document.getElementById('tab-btn-positions');
+    const tabJrnBtn = document.getElementById('tab-btn-journal');
+    const tabPosContent = document.getElementById('tab-content-positions');
+    const tabJrnContent = document.getElementById('tab-content-journal');
+    const btnExportCsv = document.getElementById('btn-export-csv');
+    const btnCloseAll = document.getElementById('btn-close-all');
+
+    tabPosBtn.addEventListener('click', () => {
+      tabPosBtn.className = 'tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold bg-tv-blue text-white transition flex items-center gap-1.5';
+      tabJrnBtn.className = 'tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-tv-panel text-tv-muted hover:text-white transition flex items-center gap-1.5';
+      tabPosContent.classList.remove('hidden');
+      tabJrnContent.classList.add('hidden');
+      btnExportCsv.classList.add('hidden');
+      if (app.openPositions.length > 0) btnCloseAll.classList.remove('hidden');
+    });
+
+    tabJrnBtn.addEventListener('click', () => {
+      tabJrnBtn.className = 'tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold bg-tv-blue text-white transition flex items-center gap-1.5';
+      tabPosBtn.className = 'tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-tv-panel text-tv-muted hover:text-white transition flex items-center gap-1.5';
+      tabJrnContent.classList.remove('hidden');
+      tabPosContent.classList.add('hidden');
+      btnExportCsv.classList.remove('hidden');
+      btnCloseAll.classList.add('hidden');
+    });
+
+    document.getElementById('btn-close-all').addEventListener('click', closeAllPositions);
+    document.getElementById('btn-hud-close-all').addEventListener('click', closeAllPositions);
+    document.getElementById('btn-export-csv').addEventListener('click', exportJournalToCSV);
+
+    window.addEventListener('keydown', (e) => {
+      if (!document.getElementById('gsheet-modal').classList.contains('hidden')) {
+        if (e.code === 'Escape') closeGoogleSheetModal();
+        return;
+      }
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.code === 'Space') { e.preventDefault(); toggleAutoPlay(); }
+      if (e.code === 'ArrowRight') { e.preventDefault(); stopAutoPlay(); stepNextCandle(); }
+      if (e.code === 'Escape' && app.isFullscreen) { toggleFullscreenMode(); }
+    });
+
+    window.onload = () => {
+      lucide.createIcons();
+      initChart();
+      loadPair('XAUUSD');
+      autoLoadCsvFromQuery();
+    };
+  </script>
+</body>
+</html>
